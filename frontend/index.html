@@ -1,0 +1,2199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 角色扮演聊天</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --gold: #C99846;
+            --gold-l: #E5C887;
+            --gold-w: #F2E3C2;
+            --gold-d: #9F7630;
+            --gold-bg: #FAF5E8;
+            --rose: #C97F82;
+            --rose-l: #E8B8BA;
+            --rose-d: #A0585A;
+            --lav: #9F7FB8;
+            --lav-l: #CFBCE0;
+            --lav-d: #6B4D8A;
+            --mint: #8AB898;
+            --bg: #FBF8F1;
+            --bg-s: #F5EFE2;
+            --bg-c: #FFFFFF;
+            --txt: #2D2418;
+            --txt-s: #6F5F48;
+            --txt-m: #A89776;
+            --bdr: #E5DBC8;
+            --bdr-s: #F0E8D5;
+            --shd: rgba(120, 90, 30, 0.08);
+            --shd-s: rgba(120, 90, 30, 0.05);
+            /* 兼容旧名 */
+            --gold-m: var(--gold-d);
+        }
+
+        html, body { height: 100%; overflow: hidden; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--txt);
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            position: relative;
+        }
+
+        .deco {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .deco svg { width: 100%; height: 100%; }
+
+        .app {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 960px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: rgba(255, 255, 252, 0.93);
+            border-left: 1px solid var(--bdr);
+            border-right: 1px solid var(--bdr);
+            box-shadow: -6px 0 40px var(--shd), 6px 0 40px var(--shd);
+            backdrop-filter: blur(6px);
+        }
+
+        /* ── 顶栏（淡雅花枝） ── */
+        .topbar {
+            background: linear-gradient(135deg, #FFEEA8 0%, #F2C850 100%);
+            padding: 24px 32px 26px;
+            text-align: center;
+            position: relative;
+            flex-shrink: 0;
+            overflow: hidden;
+            box-shadow: 0 4px 16px rgba(180, 130, 40, 0.18);
+        }
+        /* 花枝装饰 SVG（绝对铺满，作为背景层） */
+        .topbar-deco-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .topbar-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2px;
+            position: relative;
+            z-index: 2;
+        }
+        .topbar-icon svg {
+            width: 26px;
+            height: 26px;
+            filter: drop-shadow(0 1px 2px rgba(140, 80, 0, 0.25));
+        }
+        .topbar h1 {
+            font-size: 21px;
+            font-weight: 700;
+            color: #4A2F12;
+            letter-spacing: 4px;
+            margin: 0;
+            position: relative;
+            z-index: 2;
+            text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35);
+        }
+        .topbar .sub {
+            font-size: 12px;
+            color: #7A5A2E;
+            letter-spacing: 3px;
+            margin-top: 4px;
+            font-weight: 400;
+            position: relative;
+            z-index: 2;
+        }
+        .topbar::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 20px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 20'%3E%3Cpath d='M0,20 Q100,2 200,10 T400,6 T600,12 T800,8 T1000,14 T1200,6 L1200,20 Z' fill='%23FBF8F1'/%3E%3C/svg%3E") no-repeat center;
+            background-size: 100% 20px;
+            z-index: 2;
+        }
+
+        /* ── 消息列表 ── */
+        .msgs {
+            flex: 1;
+            overflow-y: auto;
+            padding: 28px 44px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            scroll-behavior: smooth;
+        }
+        .msgs::-webkit-scrollbar { width: 3px; }
+        .msgs::-webkit-scrollbar-track { background: transparent; }
+        .msgs::-webkit-scrollbar-thumb { background: var(--gold-w); border-radius: 3px; }
+
+        /* ── 消息行 ── */
+        .msg {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            animation: rise 0.3s ease-out;
+        }
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* 用户：头像在右边 → row-reverse */
+        .msg.user { flex-direction: row-reverse; }
+
+        .av {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            font-weight: 700;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px var(--shd);
+        }
+        .msg.assistant .av {
+            background: linear-gradient(135deg, #E5C887 0%, #C99846 100%);
+            color: #fff;
+            border: 1.5px solid #9F7630;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .msg.user .av {
+            background: linear-gradient(135deg, #C97F82 0%, #A0585A 100%);
+            color: #fff;
+            border: 1.5px solid #A0585A;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.15);
+        }
+
+        .bbl {
+            max-width: 62%;
+            padding: 12px 18px;
+            border-radius: 16px;
+            font-size: 14.5px;
+            line-height: 1.7;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+        .msg.assistant .bbl {
+            background: #fff;
+            color: var(--txt);
+            border: 1px solid var(--bdr);
+            box-shadow: 0 1px 6px var(--shd);
+            border-bottom-left-radius: 4px;
+        }
+        .msg.user .bbl {
+            background: linear-gradient(135deg, #C99846 0%, #9F7630 100%);
+            color: #fff;
+            box-shadow: 0 2px 12px rgba(159, 118, 48, 0.22);
+            border-bottom-right-radius: 4px;
+        }
+
+        /* ── 底部 ── */
+        .bott {
+            flex-shrink: 0;
+            border-top: 1px solid var(--bdr);
+            background: rgba(255,255,252,0.97);
+        }
+        .sbar {
+            padding: 8px 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--txt-s);
+            border-bottom: 1px solid var(--bdr);
+        }
+        .dot {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .dot::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #8AB898;
+            animation: blink 2.5s infinite;
+        }
+        .dot.err::before { background: #A0585A; animation: none; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+        .clr-btn {
+            background: transparent;
+            border: 1px solid var(--gold-m);
+            color: var(--gold-m);
+            font-size: 11.5px;
+            padding: 3px 13px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .clr-btn:hover { background: var(--gold-m); color: #fff; }
+
+        .irow {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 28px 18px;
+            position: relative;
+        }
+        .irow::before {
+            content: '';
+            display: block;
+            width: 80px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--gold-w), transparent);
+            position: absolute;
+            top: -1px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-radius: 2px;
+        }
+
+        .txt {
+            flex: 1;
+            padding: 11px 18px;
+            border: 1.5px solid var(--bdr);
+            border-radius: 22px;
+            font-size: 14.5px;
+            outline: none;
+            background: var(--bg-s);
+            color: var(--txt);
+            transition: all 0.22s;
+            line-height: 1.5;
+        }
+        .txt:focus { border-color: var(--gold); background: #fff; box-shadow: 0 0 0 3px rgba(201,152,70,0.14); }
+        .txt::placeholder { color: #A89776; }
+
+        .snd-btn {
+            padding: 11px 24px;
+            background: linear-gradient(135deg, #E5C887 0%, #C99846 100%);
+            color: #fff;
+            border: none;
+            border-radius: 22px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 600;
+            letter-spacing: 1px;
+            white-space: nowrap;
+            box-shadow: 0 2px 10px rgba(201,152,70,0.28);
+        }
+        .snd-btn:hover:not(:disabled) { box-shadow: 0 4px 20px rgba(201,152,70,0.4); transform: translateY(-1px); }
+        .snd-btn:active:not(:disabled) { transform: translateY(0); }
+        .snd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .typing {
+            display: none;
+            padding: 12px 18px;
+            background: #fff;
+            border: 1px solid var(--bdr);
+            border-radius: 16px;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 1px 6px var(--shd);
+            width: fit-content;
+        }
+        .typing.s { display: flex; align-items: center; gap: 6px; }
+        .typing span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background: var(--gold);
+            border-radius: 50%;
+            animation: rip 1.4s infinite ease-in-out;
+        }
+        .typing span:nth-child(1) { animation-delay: -0.32s; }
+        .typing span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes rip { 0%,80%,100%{transform:scale(.65);opacity:.35} 40%{transform:scale(1);opacity:1} }
+
+        .pnl {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(45,36,24,.35);
+            backdrop-filter: blur(3px);
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+        .pnl.s { display: flex; }
+        .pnl-box {
+            background: #fff;
+            padding: 30px;
+            border-radius: 16px;
+            width: 90%;
+            max-width: 360px;
+            box-shadow: 0 24px 64px rgba(45,36,24,.18);
+            border: 1px solid var(--bdr);
+        }
+        .pnl-box h2 { font-size: 16px; font-weight: 600; letter-spacing: 1px; margin-bottom: 22px; }
+        .fld { margin-bottom: 16px; }
+        .fld label { font-size: 12.5px; color: var(--txt-s); margin-bottom: 5px; display: block; }
+        .fld input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1.5px solid var(--bdr);
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+            background: var(--bg-s);
+            color: var(--txt);
+            transition: all .2s;
+        }
+        .fld input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,152,70,.12); }
+        .pnl-btns { display: flex; gap: 8px; margin-top: 22px; }
+        .pnl-btns button { flex: 1; padding: 10px; border: none; border-radius: 10px; cursor: pointer; font-size: 13.5px; font-weight: 500; transition: all .2s; }
+        .pnl-btns .ok { background: linear-gradient(135deg,#E5C887 0%,#C99846 100%); color: #fff; }
+        .pnl-btns .ok:hover { box-shadow: 0 4px 14px rgba(201,152,70,.3); }
+        .pnl-btns .no { background: var(--bg-s); color: var(--txt-s); border: 1px solid var(--bdr); }
+        .pnl-btns .no:hover { background: var(--bdr); }
+
+        @media (max-width: 600px) {
+            .app { max-width: 100%; border: none; box-shadow: none; }
+            .msgs { padding: 20px 16px 12px; }
+            .bbl { max-width: 80%; }
+            .irow { padding: 12px 16px 16px; }
+            .sbar { padding: 8px 16px; }
+            .topbar { padding: 14px 20px 28px; }
+        }
+
+        /* ═══════ 登录 / 注册遮罩 ═══════ */
+        .auth-overlay {
+            position: fixed; inset: 0;
+            z-index: 500;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(252,208,112,0.3), transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(222,196,239,0.3), transparent 50%),
+                linear-gradient(135deg, #F5EFE2 0%, #FFF6E0 100%);
+            display: flex; align-items: center; justify-content: center;
+            backdrop-filter: blur(8px);
+            animation: authFade 0.4s ease-out;
+        }
+        @keyframes authFade { from { opacity: 0; } to { opacity: 1; } }
+        .auth-overlay.hidden { display: none; }
+
+        .auth-card {
+            background: var(--bg-c);
+            border: 1px solid var(--bdr);
+            border-radius: 16px;
+            padding: 40px 36px 32px;
+            width: 90%;
+            max-width: 380px;
+            box-shadow:
+                0 1px 3px rgba(120, 90, 30, 0.04),
+                0 20px 50px rgba(120, 90, 30, 0.10);
+            animation: cardIn 0.5s cubic-bezier(.4,0,.2,1);
+        }
+        @keyframes cardIn { from { opacity:0; transform: translateY(16px); } to { opacity:1; transform: none; } }
+
+        .auth-logo {
+            text-align: center;
+            font-size: 22px;
+            color: var(--gold);
+            margin-bottom: 6px;
+            letter-spacing: 8px;
+        }
+        .auth-title {
+            text-align: center;
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--txt);
+            letter-spacing: 1.5px;
+            margin-bottom: 4px;
+        }
+        .auth-sub {
+            text-align: center;
+            font-size: 11.5px;
+            color: var(--txt-m);
+            margin-bottom: 28px;
+            letter-spacing: 1.5px;
+        }
+
+        .auth-tabs {
+            display: flex;
+            background: var(--bg-s);
+            border-radius: 10px;
+            padding: 4px;
+            margin-bottom: 22px;
+            position: relative;
+        }
+        .auth-tab {
+            flex: 1;
+            padding: 9px 0;
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            color: var(--txt-s);
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+            position: relative;
+            z-index: 1;
+        }
+        .auth-tab.active {
+            background: var(--bg-c);
+            color: var(--gold-d);
+            box-shadow: 0 1px 3px rgba(120, 90, 30, 0.12);
+            font-weight: 600;
+        }
+
+        .auth-field {
+            margin-bottom: 14px;
+        }
+        .auth-field label {
+            font-size: 12px;
+            color: var(--txt-s);
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .auth-input-wrap {
+            position: relative;
+        }
+        .auth-input {
+            width: 100%;
+            padding: 11px 50px 11px 14px;
+            border: 1.5px solid var(--bdr);
+            border-radius: 12px;
+            font-size: 14.5px;
+            outline: none;
+            background: #fff;
+            color: var(--txt);
+            transition: all 0.2s;
+            box-sizing: border-box;
+        }
+        .auth-input:focus {
+            border-color: var(--gold);
+            box-shadow: 0 0 0 3px rgba(201,152,70,0.15);
+        }
+        .auth-counter {
+            position: absolute;
+            right: 12px; top: 50%;
+            transform: translateY(-50%);
+            font-size: 11.5px;
+            color: var(--txt-s);
+            font-variant-numeric: tabular-nums;
+        }
+        .auth-counter.over { color: #D0585A; font-weight: 600; }
+
+        .auth-error {
+            background: #FCE6E6;
+            border: 1px solid #C97F82;
+            color: #8B4848;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            margin-bottom: 12px;
+            display: none;
+            animation: errShake 0.4s;
+        }
+        .auth-error.show { display: block; }
+        @keyframes errShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+
+        .auth-submit {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #9F7630 0%, #C99846 100%);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 1px 3px rgba(120, 90, 30, 0.12);
+        }
+        .auth-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(159, 118, 48, 0.32); }
+        .auth-submit:active:not(:disabled) { transform: translateY(0); }
+        .auth-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .auth-hint {
+            font-size: 11.5px;
+            color: var(--txt-s);
+            text-align: center;
+            margin-top: 14px;
+            line-height: 1.6;
+        }
+
+        /* ═══════ 已登录头部（账号 + 登出） ═══════ */
+        .user-bar {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            color: var(--txt-s);
+        }
+        .user-bar.show { display: flex; }
+        .user-bar .name {
+            color: var(--txt);
+            font-weight: 600;
+            max-width: 100px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .user-bar .role-badge {
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .user-bar .role-badge.super {
+            background: linear-gradient(135deg, #6B4D8A, #9F7FB8);
+            color: #fff;
+        }
+        .user-bar .role-badge.admin {
+            background: linear-gradient(135deg, #9F7630, #C99846);
+            color: #fff;
+        }
+        .user-bar .role-badge.user {
+            background: var(--bdr);
+            color: var(--txt-s);
+        }
+        .logout-btn {
+            background: transparent;
+            border: 1px solid var(--bdr);
+            color: var(--txt-s);
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .logout-btn:hover { background: #E8B8BA; color: #8B4848; border-color: #A0585A; }
+
+        .admin-fab {
+            position: fixed;
+            right: 24px;
+            bottom: 156px;
+            z-index: 150;
+            width: 48px; height: 48px;
+            border-radius: 14px;
+            background: var(--bg-c);
+            color: var(--lav-d);
+            border: 1px solid var(--bdr);
+            box-shadow: 0 4px 14px rgba(107, 77, 138, 0.10);
+            cursor: pointer;
+            display: none;
+            align-items: center; justify-content: center;
+            font-size: 20px;
+            transition: all 0.22s;
+        }
+        .admin-fab.show { display: flex; }
+        .admin-fab:hover { transform: translateY(-2px); border-color: var(--lav-l); color: var(--lav-d); box-shadow: 0 6px 20px rgba(107, 77, 138, 0.16); }
+
+        /* ═══════ Admin 控制台 ═══════ */
+        .admin-overlay {
+            position: fixed; inset: 0;
+            background: rgba(45,36,24,0.4);
+            backdrop-filter: blur(3px);
+            z-index: 450;
+            display: none;
+            align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        .admin-overlay.show { display: flex; }
+        .admin-modal {
+            background: var(--bg-c);
+            border-radius: 14px;
+            width: 100%;
+            max-width: 680px;
+            max-height: 86vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 24px 60px rgba(45,36,24,0.22);
+            border: 1px solid var(--bdr);
+            overflow: hidden;
+        }
+        .admin-head {
+            padding: 14px 20px;
+            background: var(--bg-c);
+            color: var(--txt);
+            border-bottom: 1px solid var(--bdr);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .admin-head h2 {
+            flex: 1;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .admin-head h2 .crown {
+            color: var(--lav-d);
+            font-size: 16px;
+        }
+        .admin-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px 22px 24px;
+        }
+        .admin-empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--txt-s);
+        }
+        .admin-user-card {
+            background: var(--bg-c);
+            border: 1px solid var(--bdr);
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            transition: all 0.2s;
+        }
+        .admin-user-card:hover { border-color: var(--bdr-s); box-shadow: 0 2px 8px rgba(120,90,30,0.06); }
+        .admin-user-card.self { background: linear-gradient(135deg, #F2E3C2 0%, #FAF5E8 100%); border-color: var(--gold-l); }
+        .admin-user-card.super { background: linear-gradient(135deg, #E8DDF1 0%, #F5F0F8 100%); border-color: var(--lav-l); }
+        .admin-user-card.super.self { background: linear-gradient(135deg, #E8DDF1 0%, #F2E3C2 100%); }
+        .admin-avatar {
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #E5C887, #C99846);
+            color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 15px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .admin-user-card.super .admin-avatar {
+            background: linear-gradient(135deg, #9F7FB8, #6B4D8A);
+        }
+        .admin-user-info { flex: 1; min-width: 0; }
+        .admin-username {
+            font-size: 14.5px;
+            font-weight: 600;
+            color: var(--txt);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .admin-username .super-tag {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: linear-gradient(135deg, #6B4D8A, #9F7FB8);
+            color: #fff;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .admin-username .admin-tag {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: linear-gradient(135deg, #9F7630, #C99846);
+            color: #fff;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .admin-meta {
+            display: flex; gap: 8px;
+            font-size: 11.5px;
+            color: var(--txt-s);
+            flex-wrap: wrap;
+        }
+        .admin-meta .meta-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            color: var(--txt-m);
+        }
+        .admin-actions {
+            display: flex; gap: 6px;
+            flex-shrink: 0;
+        }
+        .admin-btn {
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            cursor: pointer;
+            border: 1px solid var(--bdr);
+            background: var(--bg-c);
+            color: var(--txt-s);
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .admin-btn:hover { background: var(--bg-s); }
+        .admin-btn.promote { background: linear-gradient(135deg, #9F7FB8, #6B4D8A); color: #fff; border-color: #6B4D8A; }
+        .admin-btn.promote:hover { box-shadow: 0 2px 8px rgba(107, 77, 138, 0.32); }
+        .admin-btn.demote { background: var(--bg-c); color: var(--rose-d); border-color: var(--rose-l); }
+        .admin-btn.demote:hover { background: var(--rose-l); color: #fff; border-color: var(--rose-d); }
+
+        /* ── 记忆库抽屉 ── */
+        .mem-fab {
+            position: fixed;
+            right: 24px;
+            bottom: 96px;
+            z-index: 150;
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: var(--bg-c);
+            color: var(--gold-d);
+            border: 1px solid var(--bdr);
+            box-shadow: 0 4px 14px rgba(120, 90, 30, 0.10);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.22s;
+        }
+        .mem-fab:hover { transform: translateY(-2px); border-color: var(--gold-l); color: var(--gold); box-shadow: 0 6px 20px rgba(120, 90, 30, 0.16); }
+        .mem-fab .badge {
+            position: absolute;
+            top: -6px; right: -6px;
+            min-width: 18px; height: 18px;
+            padding: 0 5px;
+            border-radius: 9px;
+            background: var(--rose-d);
+            color: #fff;
+            font-size: 10.5px;
+            font-weight: 600;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 0 2px var(--bg);
+        }
+
+        .mem-mask {
+            position: fixed; inset: 0;
+            background: rgba(45,36,24,0.32);
+            backdrop-filter: blur(2px);
+            z-index: 300;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.22s;
+        }
+        .mem-mask.open { opacity: 1; pointer-events: auto; }
+
+        .mem-drawer {
+            position: fixed;
+            top: 0; right: 0; bottom: 0;
+            width: 440px;
+            max-width: 100vw;
+            background: #FBF8F1;
+            border-left: 1px solid var(--bdr);
+            box-shadow: -8px 0 40px rgba(45,36,24,0.18);
+            z-index: 400;
+            transform: translateX(100%);
+            transition: transform 0.28s cubic-bezier(.4,0,.2,1);
+            display: flex;
+            flex-direction: column;
+        }
+        .mem-drawer.open { transform: translateX(0); }
+
+        .mem-head {
+            padding: 16px 20px;
+            background: var(--bg-c);
+            color: var(--txt);
+            border-bottom: 1px solid var(--bdr);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .mem-head h2 {
+            flex: 1;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+        .mem-icon-btn {
+            background: var(--bg-s);
+            border: 1px solid var(--bdr-s);
+            color: var(--txt-s);
+            width: 28px; height: 28px;
+            border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.18s;
+        }
+        .mem-icon-btn:hover { background: var(--bdr-s); color: var(--txt); }
+        .mem-icon-btn.loading svg { animation: memspin 0.8s linear infinite; }
+        @keyframes memspin { to { transform: rotate(360deg); } }
+
+        .mem-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--bdr);
+            background: var(--bg-s);
+            flex-shrink: 0;
+        }
+        .mem-tab {
+            flex: 1;
+            padding: 11px 8px;
+            background: transparent;
+            border: none;
+            font-size: 13px;
+            color: var(--txt-s);
+            cursor: pointer;
+            position: relative;
+            font-weight: 500;
+            transition: all 0.18s;
+        }
+        .mem-tab.active { color: var(--gold-m); font-weight: 600; }
+        .mem-tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px; left: 25%; right: 25%;
+            height: 2.5px;
+            background: linear-gradient(90deg, var(--gold-l), var(--gold-m));
+            border-radius: 2px;
+        }
+        .mem-tab .count {
+            display: inline-block;
+            margin-left: 4px;
+            padding: 0 6px;
+            border-radius: 8px;
+            background: var(--bdr);
+            color: var(--txt-s);
+            font-size: 11px;
+            line-height: 16px;
+            font-weight: 500;
+        }
+        .mem-tab.active .count { background: var(--gold-l); color: #fff; }
+
+        .mem-toolbar {
+            display: flex;
+            gap: 6px;
+            padding: 10px 16px 8px;
+            background: #F5EFE2;
+            border-bottom: 1px solid var(--bdr);
+            flex-shrink: 0;
+        }
+        .mem-search {
+            flex: 1;
+            padding: 6px 12px;
+            border: 1px solid var(--bdr);
+            border-radius: 16px;
+            font-size: 13px;
+            background: #fff;
+            outline: none;
+            transition: all 0.18s;
+        }
+        .mem-search:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,152,70,0.14); }
+        .mem-order {
+            padding: 6px 10px;
+            border: 1px solid var(--bdr);
+            border-radius: 16px;
+            background: #fff;
+            color: var(--txt-s);
+            font-size: 12px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .mem-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 16px 24px;
+        }
+        .mem-list::-webkit-scrollbar { width: 3px; }
+        .mem-list::-webkit-scrollbar-thumb { background: var(--gold-w); border-radius: 3px; }
+
+        .mem-card {
+            background: var(--bg-c);
+            border: 1px solid var(--bdr-s);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            position: relative;
+            transition: all 0.2s;
+            animation: memIn 0.22s ease-out;
+        }
+        @keyframes memIn { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform: none; } }
+        .mem-card:hover { border-color: var(--bdr); }
+        .mem-card.deleting { opacity: 0.3; transform: scale(0.95); }
+
+        .mem-text {
+            font-size: 13.5px;
+            line-height: 1.65;
+            color: var(--txt);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            margin-bottom: 8px;
+        }
+        .mem-text mark {
+            background: linear-gradient(transparent 60%, rgba(201,152,70,0.45) 60%);
+            color: var(--txt);
+            padding: 0 1px;
+        }
+        .mem-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            color: var(--txt-s);
+            flex-wrap: wrap;
+        }
+        .mem-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 500;
+            background: var(--bg-s);
+            color: var(--txt-s);
+            border: 1px solid var(--bdr-s);
+        }
+        .mem-tag.high { background: #F2E3C2; color: #9F7630; border-color: #E5C887; }
+        .mem-tag.mid  { background: #E8D8D8; color: #A0585A; border-color: #E8B8BA; }
+        .mem-tag.low  { background: var(--bg-s); color: var(--txt-m); }
+        .mem-tag.cat  { background: #E8DDF1; color: #6B4D8A; border-color: #CFBCE0; }
+        .mem-tag.imp9 { background: #F2E3C2; color: #9F7630; border-color: #E5C887; }
+        .mem-tag.imp5 { background: #E8D8D8; color: #A0585A; border-color: #E8B8BA; }
+        .mem-tag.imp3 { background: var(--bg-s); color: var(--txt-m); }
+
+        .mem-time {
+            margin-left: auto;
+            font-size: 11px;
+            color: var(--txt-s);
+        }
+        .mem-del {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--txt-s);
+            width: 22px; height: 22px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 13px;
+            line-height: 1;
+            transition: all 0.18s;
+            padding: 0;
+        }
+        .mem-del:hover { background: #E8B8BA; color: #A0585A; border-color: #A0585A; }
+
+        .mem-empty {
+            text-align: center;
+            padding: 50px 20px;
+            color: var(--txt-s);
+            font-size: 13px;
+        }
+        .mem-empty .emoji { font-size: 36px; margin-bottom: 12px; opacity: 0.7; }
+        .mem-loading {
+            text-align: center;
+            padding: 30px;
+            color: var(--txt-s);
+            font-size: 13px;
+        }
+        .mem-loading::after {
+            content: '...';
+            animation: memdots 1.2s steps(4) infinite;
+        }
+        @keyframes memdots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+
+        @media (max-width: 600px) {
+            .mem-fab { right: 16px; bottom: 84px; width: 46px; height: 46px; font-size: 19px; }
+            .mem-drawer { width: 100vw; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="deco">
+<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+
+<!-- ═══ 左上 主枝群 ═══ -->
+<g transform="translate(0,0)">
+<path d="M-10,240 Q55,90 145,108 Q210,122 260,85 Q302,52 345,65" fill="none" stroke="#C99846" stroke-width="1.8" opacity="0.35"/>
+<path d="M-10,268 Q45,145 105,158 Q158,168 202,142 Q240,120 282,130" fill="none" stroke="#C99846" stroke-width="1.3" opacity="0.28"/>
+<path d="M-10,292 Q38,192 82,202 Q122,210 162,192 Q198,175 235,185" fill="none" stroke="#C99846" stroke-width="0.9" opacity="0.22"/>
+<!-- 金花瓣 -->
+<ellipse cx="260" cy="92" rx="13" ry="7.5" fill="#E5C887" opacity="0.38" transform="rotate(-30 260 92)"/>
+<ellipse cx="170" cy="112" rx="10" ry="6" fill="#E5C887" opacity="0.32" transform="rotate(18 170 112)"/>
+<ellipse cx="335" cy="122" rx="9" ry="5.5" fill="#F2E3C2" opacity="0.28" transform="rotate(-12 335 122)"/>
+<ellipse cx="202" cy="158" rx="10" ry="6" fill="#E5C887" opacity="0.26" transform="rotate(25 202 158)"/>
+<ellipse cx="288" cy="148" rx="8" ry="5" fill="#F2E3C2" opacity="0.24" transform="rotate(-18 288 148)"/>
+<!-- 粉花瓣 -->
+<ellipse cx="148" cy="175" rx="11" ry="6.5" fill="#E8B8BA" opacity="0.32" transform="rotate(-22 148 175)"/>
+<ellipse cx="238" cy="190" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.26" transform="rotate(15 238 190)"/>
+<!-- 紫花瓣 -->
+<ellipse cx="315" cy="100" rx="10" ry="6" fill="#CFBCE0" opacity="0.28" transform="rotate(20 315 100)"/>
+<ellipse cx="95" cy="205" rx="9" ry="5" fill="#CFBCE0" opacity="0.24" transform="rotate(-15 95 205)"/>
+<!-- 小花 -->
+<circle cx="345" cy="65" r="6" fill="#E5C887" opacity="0.38"/>
+<circle cx="170" cy="110" r="4.5" fill="#E5C887" opacity="0.3"/>
+<circle cx="335" cy="120" r="4" fill="#F2E3C2" opacity="0.26"/>
+</g>
+
+<!-- ═══ 左上 补枝 ═══ -->
+<g transform="translate(0,0)">
+<path d="M50,0 Q40,40 55,80 Q68,112 50,145" fill="none" stroke="#C99846" stroke-width="1.2" opacity="0.28"/>
+<ellipse cx="52" cy="148" rx="9" ry="5.5" fill="#E5C887" opacity="0.3" transform="rotate(10 52 148)"/>
+<ellipse cx="55" cy="82" rx="8" ry="5" fill="#E8B8BA" opacity="0.26" transform="rotate(-20 55 82)"/>
+<circle cx="50" cy="145" r="4" fill="#E5C887" opacity="0.28"/>
+</g>
+
+<!-- ═══ 左中横枝 ═══ -->
+<g transform="translate(0,220)">
+<path d="M-10,60 Q90,30 180,48 Q250,64 310,44 Q360,28 400,38" fill="none" stroke="#C99846" stroke-width="1.4" opacity="0.3"/>
+<path d="M-10,82 Q80,55 158,70 Q222,84 275,66 Q322,50 360,58" fill="none" stroke="#C99846" stroke-width="1" opacity="0.24"/>
+<ellipse cx="402" cy="40" rx="11" ry="6.5" fill="#E5C887" opacity="0.32" transform="rotate(-18 402 40)"/>
+<ellipse cx="312" cy="46" rx="9" ry="5.5" fill="#F2E3C2" opacity="0.28" transform="rotate(20 312 46)"/>
+<ellipse cx="182" cy="50" rx="8" ry="5" fill="#E5C887" opacity="0.26" transform="rotate(-10 182 50)"/>
+<ellipse cx="278" cy="68" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.24" transform="rotate(15 278 68)"/>
+<circle cx="400" cy="38" r="4.5" fill="#E5C887" opacity="0.3"/>
+</g>
+
+<!-- ═══ 左中下 横枝 ═══ -->
+<g transform="translate(0,360)">
+<path d="M-10,40 Q60,18 130,30 Q190,40 240,24 Q285,10 320,18" fill="none" stroke="#C99846" stroke-width="1.1" opacity="0.26"/>
+<ellipse cx="322" cy="20" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.26" transform="rotate(-12 322 20)"/>
+<ellipse cx="242" cy="26" rx="8" ry="5" fill="#E5C887" opacity="0.24" transform="rotate(18 242 26)"/>
+<circle cx="320" cy="18" r="3.5" fill="#CFBCE0" opacity="0.26"/>
+</g>
+
+<!-- ═══ 左下粗枝 ═══ -->
+<g transform="translate(-20,640)">
+<path d="M0,260 Q100,215 190,228 Q268,238 330,215 Q382,196 430,208" fill="none" stroke="#C99846" stroke-width="1.6" opacity="0.32"/>
+<path d="M0,288 Q90,248 168,258 Q238,268 292,248 Q340,230 382,240" fill="none" stroke="#C99846" stroke-width="1.1" opacity="0.26"/>
+<path d="M0,312 Q80,278 148,286 Q210,294 258,278 Q300,262 338,270" fill="none" stroke="#C99846" stroke-width="0.8" opacity="0.2"/>
+<!-- 金花瓣 -->
+<ellipse cx="432" cy="210" rx="12" ry="7" fill="#E5C887" opacity="0.34" transform="rotate(-24 432 210)"/>
+<ellipse cx="332" cy="218" rx="10" ry="6" fill="#E5C887" opacity="0.28" transform="rotate(18 332 218)"/>
+<ellipse cx="192" cy="230" rx="9" ry="5.5" fill="#E5C887" opacity="0.26" transform="rotate(-12 192 230)"/>
+<ellipse cx="385" cy="242" rx="8" ry="5" fill="#F2E3C2" opacity="0.24" transform="rotate(28 385 242)"/>
+<!-- 粉花瓣 -->
+<ellipse cx="260" cy="280" rx="10" ry="6" fill="#E8B8BA" opacity="0.28" transform="rotate(-18 260 280)"/>
+<ellipse cx="152" cy="288" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.24" transform="rotate(12 152 288)"/>
+<!-- 紫花瓣 -->
+<ellipse cx="108" cy="298" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.26" transform="rotate(-10 108 298)"/>
+<ellipse cx="298" cy="250" rx="8" ry="5" fill="#CFBCE0" opacity="0.22" transform="rotate(20 298 250)"/>
+<!-- 小花 -->
+<circle cx="430" cy="208" r="5" fill="#E5C887" opacity="0.32"/>
+<circle cx="190" cy="228" r="4" fill="#E5C887" opacity="0.26"/>
+<circle cx="260" cy="278" r="3.5" fill="#E8B8BA" opacity="0.26"/>
+</g>
+
+<!-- ═══ 右上 主枝群 ═══ -->
+<g transform="translate(860,-20)">
+<path d="M580,0 Q528,68 508,122 Q492,168 528,205 Q562,238 525,275" fill="none" stroke="#C99846" stroke-width="1.8" opacity="0.35"/>
+<path d="M580,25 Q536,82 518,132 Q504,172 534,205 Q564,234 530,265" fill="none" stroke="#C99846" stroke-width="1.3" opacity="0.28"/>
+<path d="M580,50 Q544,100 528,145 Q518,178 542,205 Q562,230 535,255" fill="none" stroke="#C99846" stroke-width="0.9" opacity="0.22"/>
+<!-- 金花瓣 -->
+<ellipse cx="525" cy="208" rx="13" ry="7.5" fill="#E5C887" opacity="0.38" transform="rotate(42 525 208)"/>
+<ellipse cx="510" cy="125" rx="10" ry="6" fill="#E5C887" opacity="0.32" transform="rotate(-20 510 125)"/>
+<ellipse cx="540" cy="265" rx="9" ry="5.5" fill="#F2E3C2" opacity="0.28" transform="rotate(8 540 265)"/>
+<ellipse cx="526" cy="172" rx="10" ry="6" fill="#E5C887" opacity="0.26" transform="rotate(-25 526 172)"/>
+<ellipse cx="548" cy="248" rx="8" ry="5" fill="#F2E3C2" opacity="0.24" transform="rotate(20 548 248)"/>
+<!-- 粉花瓣 -->
+<ellipse cx="508" cy="195" rx="11" ry="6.5" fill="#E8B8BA" opacity="0.32" transform="rotate(22 508 195)"/>
+<ellipse cx="540" cy="230" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.26" transform="rotate(-15 540 230)"/>
+<!-- 紫花瓣 -->
+<ellipse cx="508" cy="120" rx="10" ry="6" fill="#CFBCE0" opacity="0.28" transform="rotate(-18 508 120)"/>
+<ellipse cx="545" cy="158" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.24" transform="rotate(12 545 158)"/>
+<!-- 小花 -->
+<circle cx="525" cy="277" r="6" fill="#E5C887" opacity="0.38"/>
+<circle cx="508" cy="122" r="4.5" fill="#E5C887" opacity="0.3"/>
+<circle cx="538" cy="263" r="4" fill="#F2E3C2" opacity="0.26"/>
+</g>
+
+<!-- ═══ 右上 补枝 ═══ -->
+<g transform="translate(1100,0)">
+<path d="M340,30 Q355,78 340,118 Q328,152 348,185" fill="none" stroke="#C99846" stroke-width="1.2" opacity="0.28"/>
+<ellipse cx="348" cy="188" rx="9" ry="5.5" fill="#E5C887" opacity="0.3" transform="rotate(8 348 188)"/>
+<ellipse cx="340" cy="120" rx="8" ry="5" fill="#CFBCE0" opacity="0.26" transform="rotate(-20 340 120)"/>
+<circle cx="348" cy="185" r="4" fill="#E5C887" opacity="0.28"/>
+</g>
+
+<!-- ═══ 右中横枝 ═══ -->
+<g transform="translate(800,240)">
+<path d="M640,0 Q578,28 538,42 Q502,55 466,38 Q434,22 392,36" fill="none" stroke="#C99846" stroke-width="1.4" opacity="0.3"/>
+<path d="M640,22 Q588,46 550,58 Q518,68 485,52 Q455,38 416,50" fill="none" stroke="#C99846" stroke-width="1" opacity="0.24"/>
+<ellipse cx="390" cy="38" rx="11" ry="6.5" fill="#E5C887" opacity="0.32" transform="rotate(-30 390 38)"/>
+<ellipse cx="464" cy="40" rx="9" ry="5.5" fill="#F2E3C2" opacity="0.28" transform="rotate(18 464 40)"/>
+<ellipse cx="536" cy="44" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.26" transform="rotate(-10 536 44)"/>
+<ellipse cx="418" cy="52" rx="8" ry="5" fill="#CFBCE0" opacity="0.24" transform="rotate(12 418 52)"/>
+<circle cx="390" cy="36" r="4.5" fill="#E5C887" opacity="0.3"/>
+</g>
+
+<!-- ═══ 右中下 横枝 ═══ -->
+<g transform="translate(860,340)">
+<path d="M580,0 Q530,22 492,32 Q460,40 432,26 Q408,14 372,22" fill="none" stroke="#C99846" stroke-width="1.1" opacity="0.26"/>
+<ellipse cx="370" cy="24" rx="9" ry="5.5" fill="#E5C887" opacity="0.28" transform="rotate(-15 370 24)"/>
+<ellipse cx="430" cy="28" rx="8" ry="5" fill="#E8B8BA" opacity="0.24" transform="rotate(20 430 28)"/>
+<circle cx="370" cy="22" r="3.5" fill="#E5C887" opacity="0.26"/>
+</g>
+
+<!-- ═══ 右下 主枝群 ═══ -->
+<g transform="translate(920,520)">
+<path d="M520,380 Q455,340 415,350 Q378,358 340,336 Q308,316 260,332" fill="none" stroke="#C99846" stroke-width="1.8" opacity="0.35"/>
+<path d="M520,404 Q468,368 432,378 Q398,386 364,366 Q335,348 295,360" fill="none" stroke="#C99846" stroke-width="1.3" opacity="0.28"/>
+<path d="M520,428 Q480,398 448,406 Q418,414 388,396 Q362,380 326,390" fill="none" stroke="#C99846" stroke-width="0.9" opacity="0.22"/>
+<!-- 金花瓣 -->
+<ellipse cx="332" cy="338" rx="13" ry="7.5" fill="#E5C887" opacity="0.36" transform="rotate(-44 332 338)"/>
+<ellipse cx="412" cy="350" rx="10" ry="6" fill="#E5C887" opacity="0.3" transform="rotate(18 412 350)"/>
+<ellipse cx="258" cy="334" rx="9" ry="5.5" fill="#F2E3C2" opacity="0.26" transform="rotate(-5 258 334)"/>
+<ellipse cx="362" cy="368" rx="10" ry="6" fill="#E5C887" opacity="0.26" transform="rotate(28 362 368)"/>
+<ellipse cx="430" cy="380" rx="8" ry="5" fill="#F2E3C2" opacity="0.24" transform="rotate(-20 430 380)"/>
+<!-- 粉花瓣 -->
+<ellipse cx="293" cy="362" rx="11" ry="6.5" fill="#E8B8BA" opacity="0.3" transform="rotate(-15 293 362)"/>
+<ellipse cx="385" cy="398" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.26" transform="rotate(22 385 398)"/>
+<!-- 紫花瓣 -->
+<ellipse cx="450" cy="360" rx="10" ry="6" fill="#CFBCE0" opacity="0.28" transform="rotate(10 450 360)"/>
+<ellipse cx="325" cy="392" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.24" transform="rotate(-18 325 392)"/>
+<!-- 小花 -->
+<circle cx="258" cy="332" r="5" fill="#E5C887" opacity="0.34"/>
+<circle cx="412" cy="348" r="4" fill="#E5C887" opacity="0.28"/>
+<circle cx="293" cy="360" r="3.5" fill="#E8B8BA" opacity="0.28"/>
+</g>
+
+<!-- ═══ 左边缘 垂直枝条 ═══ -->
+<g transform="translate(0,300)">
+<path d="M0,0 Q22,-50 12,-105 Q2,-155 24,-200 Q42,-235 20,-280" fill="none" stroke="#C99846" stroke-width="1.4" opacity="0.28"/>
+<path d="M0,0 Q-12,-60 -6,-115 Q2,-165 -14,-210" fill="none" stroke="#C99846" stroke-width="1" opacity="0.22"/>
+<ellipse cx="22" cy="-198" rx="10" ry="6" fill="#E5C887" opacity="0.38" transform="rotate(15 22 -198)"/>
+<ellipse cx="-12" cy="-208" rx="9" ry="5.5" fill="#E8B8BA" opacity="0.32" transform="rotate(-20 -12 -208)"/>
+<ellipse cx="24" cy="-150" rx="8" ry="5" fill="#CFBCE0" opacity="0.28" transform="rotate(10 24 -150)"/>
+<ellipse cx="-8" cy="-260" rx="8" ry="5" fill="#E5C887" opacity="0.3" transform="rotate(-12 -8 -260)"/>
+<circle cx="20" cy="-278" r="4.5" fill="#E5C887" opacity="0.36"/>
+<circle cx="-14" cy="-210" r="3.5" fill="#E8B8BA" opacity="0.3"/>
+</g>
+
+<!-- ═══ 右边缘 垂直枝条 ═══ -->
+<g transform="translate(1430,280)">
+<path d="M0,0 Q-22,-50 -12,-105 Q-2,-155 -24,-200 Q-42,-235 -20,-280" fill="none" stroke="#C99846" stroke-width="1.4" opacity="0.28"/>
+<path d="M0,0 Q12,-60 6,-115 Q-2,-165 14,-210" fill="none" stroke="#C99846" stroke-width="1" opacity="0.22"/>
+<ellipse cx="-22" cy="-198" rx="10" ry="6" fill="#E5C887" opacity="0.38" transform="rotate(-15 -22 -198)"/>
+<ellipse cx="12" cy="-208" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.32" transform="rotate(20 12 -208)"/>
+<ellipse cx="-24" cy="-150" rx="8" ry="5" fill="#E8B8BA" opacity="0.28" transform="rotate(-10 -24 -150)"/>
+<ellipse cx="8" cy="-260" rx="8" ry="5" fill="#E5C887" opacity="0.3" transform="rotate(12 8 -260)"/>
+<circle cx="-20" cy="-278" r="4.5" fill="#E5C887" opacity="0.36"/>
+<circle cx="14" cy="-210" r="3.5" fill="#CFBCE0" opacity="0.3"/>
+</g>
+
+<!-- ═══ 左边缘 中段补枝 ═══ -->
+<g transform="translate(0,580)">
+<path d="M0,0 Q15,-45 8,-90 Q2,-130 18,-170 Q30,-200 12,-235" fill="none" stroke="#C99846" stroke-width="1.1" opacity="0.24"/>
+<ellipse cx="14" cy="-168" rx="8" ry="5" fill="#E5C887" opacity="0.3" transform="rotate(12 14 -168)"/>
+<ellipse cx="16" cy="-232" rx="7" ry="4.5" fill="#E8B8BA" opacity="0.26" transform="rotate(-15 16 -232)"/>
+<circle cx="12" cy="-233" r="3.5" fill="#E5C887" opacity="0.28"/>
+</g>
+
+<!-- ═══ 右边缘 中段补枝 ═══ -->
+<g transform="translate(1430,560)">
+<path d="M0,0 Q-15,-45 -8,-90 Q-2,-130 -18,-170 Q-30,-200 -12,-235" fill="none" stroke="#C99846" stroke-width="1.1" opacity="0.24"/>
+<ellipse cx="-14" cy="-168" rx="8" ry="5" fill="#CFBCE0" opacity="0.3" transform="rotate(-12 -14 -168)"/>
+<ellipse cx="-16" cy="-232" rx="7" ry="4.5" fill="#E5C887" opacity="0.26" transform="rotate(15 -16 -232)"/>
+<circle cx="-12" cy="-233" r="3.5" fill="#CFBCE0" opacity="0.28"/>
+</g>
+
+<!-- ═══ 散落花瓣（中间区域，透明不挡内容） ═══ -->
+<g opacity="0.14">
+<ellipse cx="720" cy="90" rx="14" ry="8" fill="#E5C887" transform="rotate(25 720 90)"/>
+<ellipse cx="600" cy="500" rx="12" ry="7" fill="#E8B8BA" transform="rotate(-22 600 500)"/>
+<ellipse cx="380" cy="560" rx="13" ry="7.5" fill="#E5C887" transform="rotate(35 380 560)"/>
+<ellipse cx="1100" cy="430" rx="11" ry="6.5" fill="#CFBCE0" transform="rotate(-16 1100 430)"/>
+<ellipse cx="200" cy="340" rx="10" ry="6" fill="#E8B8BA" transform="rotate(12 200 340)"/>
+<ellipse cx="1260" cy="600" rx="12" ry="7" fill="#E5C887" transform="rotate(-28 1260 600)"/>
+<ellipse cx="780" cy="780" rx="11" ry="6.5" fill="#CFBCE0" transform="rotate(20 780 780)"/>
+<ellipse cx="440" cy="700" rx="10" ry="6" fill="#E5C887" transform="rotate(-10 440 700)"/>
+<ellipse cx="1050" cy="720" rx="13" ry="7.5" fill="#E8B8BA" transform="rotate(30 1050 720)"/>
+<ellipse cx="860" cy="820" rx="11" ry="6.5" fill="#E5C887" transform="rotate(-20 860 820)"/>
+<ellipse cx="300" cy="150" rx="10" ry="6" fill="#CFBCE0" transform="rotate(15 300 150)"/>
+<ellipse cx="1180" cy="180" rx="12" ry="7" fill="#E8B8BA" transform="rotate(-12 1180 180)"/>
+</g>
+
+<!-- ═══ 底部角落装饰 ═══ -->
+<g transform="translate(0,820)" opacity="0.2">
+<path d="M0,0 Q50,-20 100,-10 Q145,-2 180,-15 Q210,-26 240,-18" fill="none" stroke="#C99846" stroke-width="1.2"/>
+<ellipse cx="242" cy="-16" rx="9" ry="5.5" fill="#E5C887" transform="rotate(-18 242 -16)"/>
+<ellipse cx="182" cy="-13" rx="8" ry="5" fill="#E8B8BA" transform="rotate(15 182 -13)"/>
+<circle cx="240" cy="-18" r="3.5" fill="#E5C887"/>
+</g>
+<g transform="translate(1200,820)" opacity="0.2">
+<path d="M240,0 Q190,-20 140,-10 Q95,-2 60,-15 Q30,-26 0,-18" fill="none" stroke="#C99846" stroke-width="1.2"/>
+<ellipse cx="-2" cy="-16" rx="9" ry="5.5" fill="#CFBCE0" transform="rotate(18 -2 -16)"/>
+<ellipse cx="58" cy="-13" rx="8" ry="5" fill="#E5C887" transform="rotate(-15 58 -13)"/>
+<circle cx="0" cy="-18" r="3.5" fill="#CFBCE0"/>
+</g>
+
+</svg>
+</div>
+
+<div class="app">
+    <div class="topbar">
+        <!-- 花枝装饰（与背景同款：左右各一束 + 散落花瓣） -->
+        <svg class="topbar-deco-svg" viewBox="0 0 960 130" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <!-- 左花枝 -->
+            <g>
+                <path d="M-10,32 Q45,20 95,35 Q150,48 200,32 Q245,18 295,30" fill="none" stroke="#9B7035" stroke-width="1.6" opacity="0.6"/>
+                <path d="M-10,55 Q40,45 85,58 Q135,70 180,55" fill="none" stroke="#9B7035" stroke-width="1.1" opacity="0.45"/>
+                <ellipse cx="200" cy="32" rx="12" ry="7" fill="#E5C887" opacity="0.8" transform="rotate(-25 200 32)"/>
+                <ellipse cx="95" cy="35" rx="10" ry="6" fill="#E8B8BA" opacity="0.78" transform="rotate(20 95 35)"/>
+                <ellipse cx="295" cy="30" rx="9" ry="5.5" fill="#CFBCE0" opacity="0.72" transform="rotate(-15 295 30)"/>
+                <ellipse cx="40" cy="22" rx="8" ry="5" fill="#E5C887" opacity="0.7" transform="rotate(10 40 22)"/>
+                <ellipse cx="148" cy="50" rx="8" ry="5" fill="#E8B8BA" opacity="0.65" transform="rotate(-18 148 50)"/>
+                <circle cx="200" cy="32" r="4.2" fill="#C99846" opacity="0.9"/>
+                <circle cx="95" cy="35" r="3.5" fill="#C97F82" opacity="0.85"/>
+                <circle cx="295" cy="30" r="3.2" fill="#9F7FB8" opacity="0.8"/>
+            </g>
+
+            <!-- 右花枝 -->
+            <g>
+                <path d="M970,32 Q925,20 875,35 Q820,48 770,32 Q725,18 675,30" fill="none" stroke="#9B7035" stroke-width="1.6" opacity="0.6"/>
+                <path d="M970,55 Q930,45 885,58 Q835,70 790,55" fill="none" stroke="#9B7035" stroke-width="1.1" opacity="0.45"/>
+                <ellipse cx="770" cy="32" rx="12" ry="7" fill="#E8B8BA" opacity="0.8" transform="rotate(25 770 32)"/>
+                <ellipse cx="875" cy="35" rx="10" ry="6" fill="#CFBCE0" opacity="0.78" transform="rotate(-20 875 35)"/>
+                <ellipse cx="675" cy="30" rx="9" ry="5.5" fill="#E5C887" opacity="0.72" transform="rotate(15 675 30)"/>
+                <ellipse cx="930" cy="22" rx="8" ry="5" fill="#E8B8BA" opacity="0.7" transform="rotate(-10 930 22)"/>
+                <ellipse cx="822" cy="50" rx="8" ry="5" fill="#CFBCE0" opacity="0.65" transform="rotate(18 822 50)"/>
+                <circle cx="770" cy="32" r="4.2" fill="#C97F82" opacity="0.9"/>
+                <circle cx="875" cy="35" r="3.5" fill="#9F7FB8" opacity="0.85"/>
+                <circle cx="675" cy="30" r="3.2" fill="#C99846" opacity="0.8"/>
+            </g>
+
+            <!-- 散落小花瓣（顶部和底部少量点缀，不挡文字） -->
+            <g>
+                <ellipse cx="420" cy="20" rx="7" ry="4.5" fill="#E5C887" opacity="0.55" transform="rotate(15 420 20)"/>
+                <ellipse cx="540" cy="22" rx="6" ry="4" fill="#E8B8BA" opacity="0.55" transform="rotate(-20 540 22)"/>
+                <ellipse cx="380" cy="118" rx="6" ry="4" fill="#CFBCE0" opacity="0.5" transform="rotate(20 380 118)"/>
+                <ellipse cx="600" cy="120" rx="7" ry="4.5" fill="#E5C887" opacity="0.5" transform="rotate(-15 600 120)"/>
+                <circle cx="450" cy="110" r="2.5" fill="#E8B8BA" opacity="0.5"/>
+                <circle cx="520" cy="115" r="2.8" fill="#CFBCE0" opacity="0.5"/>
+            </g>
+        </svg>
+
+        <div class="topbar-icon">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="12" cy="12" r="4.5" fill="#B97A00"/>
+                <g stroke="#B97A00" stroke-width="2" stroke-linecap="round">
+                    <line x1="12" y1="2" x2="12" y2="4.5"/>
+                    <line x1="12" y1="19.5" x2="12" y2="22"/>
+                    <line x1="2" y1="12" x2="4.5" y2="12"/>
+                    <line x1="19.5" y1="12" x2="22" y2="12"/>
+                    <line x1="4.93" y1="4.93" x2="6.71" y2="6.71"/>
+                    <line x1="17.29" y1="17.29" x2="19.07" y2="19.07"/>
+                    <line x1="4.93" y1="19.07" x2="6.71" y2="17.29"/>
+                    <line x1="17.29" y1="6.71" x2="19.07" y2="4.93"/>
+                </g>
+            </svg>
+        </div>
+        <h1>AI 角色扮演聊天</h1>
+        <p class="sub">与你的专属角色进行沉浸式对话</p>
+    </div>
+
+    <!-- ═══════ 登录/注册遮罩 ═══════ -->
+    <div class="auth-overlay" id="authOverlay">
+        <div class="auth-card">
+            <div class="auth-logo">✦</div>
+            <div class="auth-title">AI 角色扮演聊天</div>
+            <div class="auth-sub">请登录或注册账号开始对话</div>
+
+            <div class="auth-tabs">
+                <button class="auth-tab active" data-mode="login" onclick="switchAuthMode('login')">登录</button>
+                <button class="auth-tab" data-mode="register" onclick="switchAuthMode('register')">注册</button>
+            </div>
+
+            <div class="auth-field">
+                <label>账号名称</label>
+                <div class="auth-input-wrap">
+                    <input class="auth-input" id="authUsername" placeholder="≤10 字符，无空格" maxlength="20" autocomplete="off"/>
+                    <span class="auth-counter" id="authCounter">0/10</span>
+                </div>
+            </div>
+
+            <div class="auth-field">
+                <label>密码</label>
+                <div class="auth-input-wrap">
+                    <input class="auth-input" type="password" id="authPassword" placeholder="≥6 字符" maxlength="64" autocomplete="current-password"/>
+                    <span class="auth-counter" id="authPwCounter" style="color:#A89776">0/6</span>
+                </div>
+            </div>
+
+            <div class="auth-error" id="authError"></div>
+
+            <button class="auth-submit" id="authSubmit" onclick="doAuth()">登 录</button>
+
+            <div class="auth-hint" id="authHint">
+                账号规则：≤10 字符（汉字/字母/数字各算 1），不能包含空格。<br>
+                密码规则：≥6 字符，不能包含空格。
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════ Admin 控制台 ═══════ -->
+    <div class="admin-overlay" id="adminOverlay" onclick="if(event.target===this) closeAdmin()">
+        <div class="admin-modal">
+            <div class="admin-head">
+                <h2><span class="crown">👑</span> 管理员控制台</h2>
+                <button class="mem-icon-btn" onclick="closeAdmin()">✕</button>
+            </div>
+            <div class="admin-body" id="adminBody">
+                <div class="admin-empty">加载中…</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="msgs" id="msgs">
+        <div class="msg assistant">
+            <div class="av">喵</div>
+            <div class="bbl">你好！我是喵酱，很高兴认识你喵~ 有什么想聊的吗？</div>
+        </div>
+    </div>
+
+    <div class="bott">
+        <div class="sbar">
+            <div class="user-bar" id="userBar">
+                <span class="name" id="userName"></span>
+                <span class="role-badge" id="userRole"></span>
+                <button class="logout-btn" title="设置" onclick="openPnl()" style="margin-right:2px;">⚙</button>
+                <button class="logout-btn" onclick="doLogout()">登出</button>
+            </div>
+            <span class="dot" id="dot"><span id="stTxt">连接中…</span></span>
+            <span id="prog" style="font-size:11.5px;color:var(--txt-s);margin-left:8px;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+            <button class="clr-btn" onclick="clearChat()">清空对话</button>
+        </div>
+        <div class="irow">
+            <input class="txt" id="chatInp" placeholder="输入消息..." autocomplete="off"/>
+            <button class="snd-btn" id="sndBtn" onclick="sendMsg()">发送</button>
+        </div>
+    </div>
+</div>
+
+<div class="pnl" id="pnl">
+    <div class="pnl-box">
+        <h2>⚙️ 设置</h2>
+        <div class="fld"><label>角色名称（可选）</label><input type="text" id="rnameInp" placeholder="留空使用默认角色"/></div>
+        <div class="pnl-btns">
+            <button class="ok" onclick="saveSet()">保存</button>
+            <button class="no" onclick="clsPnl()">取消</button>
+        </div>
+        <div class="pnl-divider"></div>
+        <div class="fld">
+            <label>🔑 修改密码</label>
+            <div id="changePwBlock" style="display:none;">
+                <input class="auth-input" type="password" id="oldPw" placeholder="当前密码" maxlength="64" style="margin-bottom:8px;"/>
+                <input class="auth-input" type="password" id="newPw" placeholder="新密码（≥6 字符）" maxlength="64" style="margin-bottom:8px;"/>
+                <div class="pnl-btns">
+                    <button class="ok" onclick="changePassword()">保存新密码</button>
+                    <button class="no" onclick="toggleChangePw()">收起</button>
+                </div>
+                <div class="auth-error" id="changePwMsg" style="margin-top:8px;"></div>
+            </div>
+            <button class="ok" id="changePwToggle" onclick="toggleChangePw()" style="margin-top:6px;display:block;width:100%;">展开修改密码</button>
+        </div>
+    </div>
+</div>
+
+<!-- 记忆库抽屉 -->
+<button class="admin-fab" id="adminFab" title="管理员控制台" onclick="openAdmin()">👑</button>
+
+<button class="mem-fab" id="memFab" title="记忆库" onclick="openMemDrawer()">
+    📒
+    <span class="badge" id="memBadge" style="display:none;">0</span>
+</button>
+<div class="mem-mask" id="memMask" onclick="closeMemDrawer()"></div>
+<aside class="mem-drawer" id="memDrawer" aria-hidden="true">
+    <div class="mem-head">
+        <h2>📒 记忆库</h2>
+        <button class="mem-icon-btn" id="memRefresh" title="刷新" onclick="refreshMemories(true)">↻</button>
+        <button class="mem-icon-btn" title="关闭" onclick="closeMemDrawer()">✕</button>
+    </div>
+    <div class="mem-tabs">
+        <button class="mem-tab active" data-scope="user" onclick="switchMemTab('user')">
+            用户记忆 <span class="count" id="memUserCount">0</span>
+        </button>
+        <button class="mem-tab" data-scope="role" onclick="switchMemTab('role')">
+            角色记忆 <span class="count" id="memRoleCount">0</span>
+        </button>
+    </div>
+    <div class="mem-toolbar">
+        <input class="mem-search" id="memSearch" placeholder="搜索记忆内容…" oninput="renderMemList()"/>
+        <select class="mem-order" id="memOrder" onchange="refreshMemories(false)">
+            <option value="newest">最新优先</option>
+            <option value="importance">重要度优先</option>
+        </select>
+        <select class="mem-order" id="memUidFilter" onchange="refreshMemories(false)" style="display:none;" title="按用户筛选">
+            <option value="__ALL__">全部用户</option>
+        </select>
+    </div>
+    <div class="mem-list" id="memList">
+        <div class="mem-empty">
+            <div class="emoji">💭</div>
+            暂无记忆
+        </div>
+    </div>
+</aside>
+
+<script>
+// ════════════════════════════════════════════════════
+//   全局状态
+// ════════════════════════════════════════════════════
+const API = '/api';
+const TOKEN_KEY = 'ai_chat_token_v1';
+
+let currentUser = null;   // {username, role, token}
+let hist = [];
+let rname = null;
+let loading = false;
+let serverReady = false;
+let authMode = 'login';
+
+// DOM 引用
+const authOverlay = document.getElementById('authOverlay');
+const authUsername = document.getElementById('authUsername');
+const authCounter = document.getElementById('authCounter');
+const authError = document.getElementById('authError');
+const authSubmit = document.getElementById('authSubmit');
+const authHint = document.getElementById('authHint');
+const userBar = document.getElementById('userBar');
+const userName = document.getElementById('userName');
+const userRole = document.getElementById('userRole');
+const inp = document.getElementById('chatInp');
+const btn = document.getElementById('sndBtn');
+const msgs = document.getElementById('msgs');
+const dot = document.getElementById('dot');
+const stTxt = document.getElementById('stTxt');
+const prog = document.getElementById('prog');
+const memFab = document.getElementById('memFab');
+const adminFab = document.getElementById('adminFab');
+
+// ════════════════════════════════════════════════════
+//   API 客户端（自动带 token）
+// ════════════════════════════════════════════════════
+function authHeaders() {
+    return currentUser?.token
+        ? { 'Authorization': `Bearer ${currentUser.token}`, 'Content-Type': 'application/json' }
+        : { 'Content-Type': 'application/json' };
+}
+
+async function apiGet(path) {
+    const r = await fetch(`${API}${path}`, { headers: authHeaders() });
+    if (r.status === 401) { doLogout(true); throw new Error('未登录'); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || ('HTTP ' + r.status));
+    return r.json();
+}
+
+async function apiPost(path, body) {
+    const r = await fetch(`${API}${path}`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    if (r.status === 401) { doLogout(true); throw new Error('未登录'); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || ('HTTP ' + r.status));
+    return r.json();
+}
+
+async function apiDelete(path) {
+    const r = await fetch(`${API}${path}`, { method: 'DELETE', headers: authHeaders() });
+    if (r.status === 401) { doLogout(true); throw new Error('未登录'); }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || ('HTTP ' + r.status));
+    return r.json();
+}
+
+// ════════════════════════════════════════════════════
+//   账号 / 字符计数
+// ════════════════════════════════════════════════════
+// 1 个汉字 = 1，1 个字母 = 1，1 个数字 = 1，其他一律不计但允许显示
+function charCount(s) {
+    const m = s.match(/[一-鿿A-Za-z0-9]/g);
+    return m ? m.length : 0;
+}
+function hasSpace(s) {
+    return /\s/.test(s);
+}
+
+authUsername.addEventListener('input', () => {
+    const v = authUsername.value;
+    const n = charCount(v);
+    authCounter.textContent = `${n}/10`;
+    authCounter.classList.toggle('over', n > 10 || hasSpace(v));
+});
+authUsername.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doAuth(); }
+});
+// v2.1+ 密码输入监听：实时更新字符数 + 回车提交
+const authPassword = document.getElementById('authPassword');
+authPassword.addEventListener('input', updatePwCounter);
+authPassword.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doAuth(); }
+});
+
+function switchAuthMode(mode) {
+    authMode = mode;
+    document.querySelectorAll('.auth-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.mode === mode);
+    });
+    authSubmit.textContent = mode === 'login' ? '登 录' : '注 册';
+    authError.classList.remove('show');
+    // 切 tab 时清空密码框
+    document.getElementById('authPassword').value = '';
+    updatePwCounter();
+    if (mode === 'register') {
+        authHint.innerHTML = '注册后自动登录。<br>账号规则：≤10 字符（汉字/字母/数字各算 1），不能包含空格。<br>密码规则：≥6 字符，不能包含空格。';
+    } else {
+        authHint.innerHTML = '账号规则：≤10 字符（汉字/字母/数字各算 1），不能包含空格。<br>密码规则：≥6 字符，不能包含空格。';
+    }
+}
+
+function showAuthError(msg) {
+    authError.textContent = msg;
+    authError.classList.add('show');
+}
+
+async function doAuth() {
+    const username = authUsername.value;
+    const password = document.getElementById('authPassword').value;
+    authError.classList.remove('show');
+
+    if (!username) { showAuthError('请输入账号'); return; }
+    if (hasSpace(username)) { showAuthError('账号不能包含空格或空白字符'); return; }
+    if (charCount(username) === 0) { showAuthError('账号必须包含至少一个汉字、字母或数字'); return; }
+    if (charCount(username) > 10) { showAuthError('账号长度不能超过 10 个字符'); return; }
+    if (!password) { showAuthError('请输入密码'); return; }
+    if (hasSpace(password)) { showAuthError('密码不能包含空格或空白字符'); return; }
+    if (password.length < 6) { showAuthError('密码至少需要 6 个字符'); return; }
+
+    authSubmit.disabled = true;
+    try {
+        const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
+        const r = await fetch(`${API}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+        onLoginSuccess(data);
+    } catch (e) {
+        showAuthError(e.message);
+    } finally {
+        authSubmit.disabled = false;
+    }
+}
+
+function updatePwCounter() {
+    const pw = document.getElementById('authPassword').value;
+    const n = pw.replace(/\s/g, '').length;
+    const el = document.getElementById('authPwCounter');
+    el.textContent = `${n}/6`;
+    if (n === 0) el.style.color = '#A89776';
+    else if (n < 6) el.style.color = '#C97F82';   // 不足：玫红
+    else el.style.color = '#8AB898';              // 达标：薄荷绿
+}
+
+function toggleChangePw() {
+    const block = document.getElementById('changePwBlock');
+    const toggle = document.getElementById('changePwToggle');
+    const show = block.style.display === 'none';
+    block.style.display = show ? 'block' : 'none';
+    toggle.style.display = show ? 'none' : 'block';
+    if (show) {
+        document.getElementById('oldPw').value = '';
+        document.getElementById('newPw').value = '';
+        document.getElementById('changePwMsg').textContent = '';
+    }
+}
+
+async function changePassword() {
+    const oldPw = document.getElementById('oldPw').value;
+    const newPw = document.getElementById('newPw').value;
+    const msg = document.getElementById('changePwMsg');
+    msg.classList.remove('show');
+    msg.textContent = '';
+
+    if (!oldPw) { msg.textContent = '请输入当前密码'; msg.classList.add('show'); return; }
+    if (!newPw) { msg.textContent = '请输入新密码'; msg.classList.add('show'); return; }
+    if (hasSpace(newPw)) { msg.textContent = '新密码不能包含空格'; msg.classList.add('show'); return; }
+    if (newPw.length < 6) { msg.textContent = '新密码至少 6 个字符'; msg.classList.add('show'); return; }
+
+    try {
+        const r = await apiPost('/auth/change-password', {
+            old_password: oldPw,
+            new_password: newPw,
+        });
+        msg.style.color = '#8AB898';
+        msg.textContent = '✓ 密码已修改，正在退出登录…';
+        msg.classList.add('show');
+        // 旧 token 已失效，1.5s 后强制重登
+        setTimeout(() => doLogout(true), 1500);
+    } catch (e) {
+        msg.style.color = '#C97F82';
+        msg.textContent = '✗ ' + e.message;
+        msg.classList.add('show');
+    }
+}
+
+function onLoginSuccess(data) {
+    currentUser = { username: data.username, role: data.role, token: data.token };
+    localStorage.setItem(TOKEN_KEY, data.token);
+    // 记忆当前 user 信息到 token（避免重启后丢失 username/role）
+    localStorage.setItem(TOKEN_KEY + '_user', JSON.stringify({ username: data.username, role: data.role }));
+    authOverlay.classList.add('hidden');
+    renderUserBar();
+    applyRoleVisibility();
+    // 登录后立即刷新发送按钮状态：仅在 serverReady 时才可点
+    btn.disabled = !serverReady;
+    hist = [];
+    if (msgs.children.length > 1) {
+        // 保留首条欢迎语
+        while (msgs.children.length > 1) msgs.removeChild(msgs.lastChild);
+    }
+    // 登录后拉一次记忆 badge
+    if (currentUser.role === 'admin') {
+        refreshMemBadge();
+    }
+}
+
+function renderUserBar() {
+    if (!currentUser) {
+        userBar.classList.remove('show');
+        return;
+    }
+    userBar.classList.add('show');
+    userName.textContent = currentUser.username;
+    const isSuper = currentUser.username === '路过而已doge';
+    if (isSuper) {
+        userRole.textContent = '超级管理员';
+        userRole.className = 'role-badge super';
+    } else if (currentUser.role === 'admin') {
+        userRole.textContent = '管理员';
+        userRole.className = 'role-badge admin';
+    } else {
+        userRole.textContent = '用户';
+        userRole.className = 'role-badge user';
+    }
+}
+
+function applyRoleVisibility() {
+    // 记忆库：只有 admin 看得到
+    if (currentUser?.role === 'admin') {
+        memFab.style.display = '';
+    } else {
+        memFab.style.display = 'none';
+    }
+    // 管理员控制台：只有 admin 看得到
+    if (currentUser?.role === 'admin') {
+        adminFab.classList.add('show');
+    } else {
+        adminFab.classList.remove('show');
+    }
+}
+
+async function doLogout(silent = false) {
+    try {
+        if (currentUser?.token && !silent) {
+            await fetch(`${API}/auth/logout`, { method: 'POST', headers: authHeaders() });
+        }
+    } catch {}
+    currentUser = null;
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY + '_user');
+    authOverlay.classList.remove('hidden');
+    userBar.classList.remove('show');
+    applyRoleVisibility();
+    if (!silent) {
+        authUsername.value = '';
+        authCounter.textContent = '0/10';
+        authError.classList.remove('show');
+        // 登出后清空密码框并刷新计数器，避免残留上次密码
+        const pwField = document.getElementById('authPassword');
+        pwField.value = '';
+        updatePwCounter();
+    }
+    // 清空聊天
+    msgs.innerHTML = '';
+    hist = [];
+    addMsg('assistant', '你好！我是喵酱，很高兴认识你喵~ 有什么想聊的吗？');
+}
+
+// 启动时尝试自动登录
+async function tryAutoLogin() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    currentUser = { token, ...JSON.parse(localStorage.getItem(TOKEN_KEY + '_user') || '{}') };
+    try {
+        const me = await apiGet('/auth/me');
+        currentUser.username = me.username;
+        currentUser.role = me.role;
+        authOverlay.classList.add('hidden');
+        renderUserBar();
+        applyRoleVisibility();
+        if (currentUser.role === 'admin') refreshMemBadge();
+    } catch {
+        doLogout(true);
+    }
+}
+
+// ════════════════════════════════════════════════════
+//   聊天
+// ════════════════════════════════════════════════════
+inp.addEventListener('keypress', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } });
+
+async function sendMsg() {
+    if (!currentUser) { showAuthError('请先登录'); return; }
+    const t = inp.value.trim();
+    if (!t || loading) return;
+    if (!serverReady) {
+        addMsg('assistant', '正在初始化，请稍候…');
+        return;
+    }
+    addMsg('user', t);
+    inp.value = '';
+    setLoad(true);
+    try {
+        const d = await apiPost('/chat', {
+            message: t,
+            role_name: rname,
+            history: hist.slice(-6),
+        });
+        hist.push({ role: 'user', content: t });
+        hist.push({ role: 'assistant', content: d.reply });
+        addMsg('assistant', d.reply);
+        setOk(true);
+        if (currentUser.role === 'admin') {
+            setTimeout(refreshMemBadge, 600);
+        }
+    } catch (e) {
+        console.error(e);
+        addMsg('assistant', '抱歉，发生了错误：' + e.message);
+        setOk(false);
+    } finally { setLoad(false); }
+}
+
+function addMsg(role, text) {
+    const el = document.createElement('div');
+    el.className = `msg ${role}`;
+    const av = document.createElement('div');
+    av.className = 'av';
+    av.textContent = role === 'user' ? '我' : '喵';
+    const bbl = document.createElement('div');
+    bbl.className = 'bbl';
+    bbl.textContent = text;
+    el.appendChild(av);
+    el.appendChild(bbl);
+    msgs.appendChild(el);
+    msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addTyping() {
+    const el = document.createElement('div');
+    el.className = 'msg assistant';
+    el.id = 'typing';
+    const av = document.createElement('div');
+    av.className = 'av';
+    av.textContent = '喵';
+    const bbl = document.createElement('div');
+    bbl.className = 'typing s';
+    bbl.innerHTML = '<span></span><span></span><span></span>';
+    el.appendChild(av);
+    el.appendChild(bbl);
+    msgs.appendChild(el);
+    msgs.scrollTop = msgs.scrollHeight;
+}
+
+function rmTyping() { document.getElementById('typing')?.remove(); }
+
+function setLoad(on) {
+    loading = on;
+    btn.disabled = on || !serverReady;
+    inp.disabled = on;
+    if (on) addTyping(); else rmTyping();
+}
+
+function setOk(ok) {
+    dot.className = ok ? 'dot' : 'dot err';
+    stTxt.textContent = ok ? '已连接' : '连接错误';
+}
+
+function clearChat() {
+    if (confirm('确定要清空对话记录吗？')) {
+        msgs.innerHTML = '';
+        hist = [];
+        addMsg('assistant', '对话已清空，我们重新开始吧喵~');
+    }
+}
+
+function openPnl() {
+    document.getElementById('pnl').classList.add('s');
+    document.getElementById('rnameInp').value = rname || '';
+}
+function clsPnl() { document.getElementById('pnl').classList.remove('s'); }
+function saveSet() {
+    rname = document.getElementById('rnameInp').value.trim() || null;
+    clsPnl();
+}
+
+// ════════════════════════════════════════════════════
+//   状态轮询
+// ════════════════════════════════════════════════════
+async function pollStatus() {
+    try {
+        const r = await fetch(`${API}/status`);
+        const d = await r.json();
+        if (d.ready) {
+            serverReady = true;
+            setOk(true);
+            prog.textContent = `就绪（${d.elapsed_seconds}s）`;
+            btn.disabled = !currentUser;
+            return;
+        }
+        if (d.phase === 'failed') {
+            serverReady = false;
+            setOk(false);
+            stTxt.textContent = '初始化失败';
+            prog.textContent = d.error || '';
+            return;
+        }
+        serverReady = false;
+        stTxt.textContent = '加载中…';
+        prog.textContent = d.progress || '';
+        btn.disabled = true;
+        setTimeout(pollStatus, 800);
+    } catch (e) {
+        setOk(false);
+        prog.textContent = '后端未响应';
+        setTimeout(pollStatus, 2000);
+    }
+}
+
+// ════════════════════════════════════════════════════
+//   记忆库抽屉（仅 admin）
+// ════════════════════════════════════════════════════
+const memDrawer = document.getElementById('memDrawer');
+const memMask = document.getElementById('memMask');
+const memList = document.getElementById('memList');
+const memSearch = document.getElementById('memSearch');
+const memOrder = document.getElementById('memOrder');
+const memUidFilter = document.getElementById('memUidFilter');
+const memRefresh = document.getElementById('memRefresh');
+const memBadge = document.getElementById('memBadge');
+const memUserCount = document.getElementById('memUserCount');
+const memRoleCount = document.getElementById('memRoleCount');
+
+let memScope = 'user';
+let memRoleItems = [];
+let memUserItems = [];
+let memAllUsers = [];
+let memOpen = false;
+let memAdminViewUser = '__ALL__';  // admin 选择查看哪个用户
+
+function openMemDrawer() {
+    if (currentUser?.role !== 'admin') return;
+    memOpen = true;
+    memDrawer.classList.add('open');
+    memMask.classList.add('open');
+    memDrawer.setAttribute('aria-hidden', 'false');
+    refreshMemories();
+}
+function closeMemDrawer() {
+    memOpen = false;
+    memDrawer.classList.remove('open');
+    memMask.classList.remove('open');
+    memDrawer.setAttribute('aria-hidden', 'true');
+}
+function switchMemTab(scope) {
+    memScope = scope;
+    document.querySelectorAll('.mem-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.scope === scope);
+    });
+    renderMemList();
+    if (scope === 'user') refreshMemories();
+}
+
+async function refreshMemories() {
+    if (!currentUser) return;
+    memRefresh.classList.add('loading');
+    try {
+        const order = memOrder.value;
+        const target = memScope === 'role' ? null : memAdminViewUser;
+        const [roleRes, userRes, usersRes] = await Promise.all([
+            apiGet(`/memory/role?order=${order}`),
+            target !== null ? apiGet(`/memory/user?user_id=${encodeURIComponent(target)}&order=${order}`) : Promise.resolve({ items: [], total: 0 }),
+            apiGet('/memory/users'),
+        ]);
+        memRoleItems = roleRes.items || [];
+        memUserItems = userRes.items || [];
+        memAllUsers = usersRes.users || [];
+        memRoleCount.textContent = memRoleItems.length;
+        memUserCount.textContent = target === '__ALL__'
+            ? memAllUsers.reduce((s, u) => s + u.count, 0)
+            : memUserItems.length;
+        updateUidFilter(memAllUsers, target);
+        renderMemList();
+    } catch (e) {
+        console.error('记忆加载失败', e);
+        memList.innerHTML = `<div class="mem-empty"><div class="emoji">⚠️</div>加载失败：${escapeHtml(e.message)}</div>`;
+    } finally {
+        memRefresh.classList.remove('loading');
+    }
+}
+
+function updateUidFilter(users, currentValue) {
+    if (!users || users.length <= 1) {
+        memUidFilter.style.display = 'none';
+        return;
+    }
+    memUidFilter.style.display = '';
+    const cur = currentValue || '__ALL__';
+    memUidFilter.innerHTML =
+        `<option value="__ALL__">全部用户 (${users.reduce((s, u) => s + u.count, 0)})</option>` +
+        users.map(u => `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.user_id)} (${u.count})</option>`).join('');
+    memUidFilter.value = users.find(u => u.user_id === cur) ? cur : '__ALL__';
+    memAdminViewUser = memUidFilter.value;
+}
+
+function renderMemList() {
+    const items = memScope === 'role' ? memRoleItems : memUserItems;
+    const kw = memSearch.value.trim().toLowerCase();
+    const filtered = kw
+        ? items.filter(it => (it.text || '').toLowerCase().includes(kw))
+        : items;
+
+    if (filtered.length === 0) {
+        const emptyMsg = kw
+            ? `<div class="emoji">🔍</div>没有匹配 "${escapeHtml(kw)}" 的记忆`
+            : memScope === 'user'
+                ? '<div class="emoji">💭</div>还没有对话记忆<br><span style="font-size:11.5px;opacity:.7;">开始聊天后会自动保存</span>'
+                : '<div class="emoji">📜</div>暂无角色核心记忆';
+        memList.innerHTML = `<div class="mem-empty">${emptyMsg}</div>`;
+        return;
+    }
+    memList.innerHTML = filtered.map(memCardHtml).join('');
+}
+
+function memCardHtml(it) {
+    const text = it.text || '';
+    const kw = memSearch.value.trim();
+    let display = escapeHtml(text);
+    if (kw) {
+        const rx = new RegExp(escapeRx(kw), 'gi');
+        display = display.replace(rx, m => `<mark>${m}</mark>`);
+    }
+    const timeStr = formatTime(it.ts);
+    let tags = '';
+    if (memScope === 'role') {
+        if (it.category) tags += `<span class="mem-tag cat">${escapeHtml(it.category)}</span>`;
+        if (it.importance) {
+            const cls = it.importance === 'high' ? 'high' : (it.importance === 'medium' ? 'mid' : 'low');
+            tags += `<span class="mem-tag ${cls}">${escapeHtml(it.importance)}</span>`;
+        }
+    } else {
+        const imp = it.importance || 0;
+        const cls = imp >= 0.8 ? 'imp9' : (imp >= 0.4 ? 'imp5' : 'imp3');
+        const lbl = imp >= 0.8 ? '重要' : (imp >= 0.4 ? '一般' : '普通');
+        tags += `<span class="mem-tag ${cls}">${lbl} ${imp.toFixed(1)}</span>`;
+        if (it.user_id) {
+            tags += `<span class="mem-tag" style="background:#E8E0D0;">👤 ${escapeHtml(it.user_id)}</span>`;
+        }
+    }
+    return `
+        <div class="mem-card" data-id="${escapeHtml(it.id)}">
+            <div class="mem-text">${display}</div>
+            <div class="mem-meta">
+                ${tags}
+                <span class="mem-time">${timeStr}</span>
+                <button class="mem-del" title="删除" onclick="deleteMemory('${memScope}', '${escapeHtml(it.id)}', this)">×</button>
+            </div>
+        </div>
+    `;
+}
+
+async function deleteMemory(scope, id, btn) {
+    if (!confirm('确定删除这条记忆？')) return;
+    const card = btn.closest('.mem-card');
+    if (card) card.classList.add('deleting');
+    try {
+        await apiDelete(`/memory/${scope}/${encodeURIComponent(id)}`);
+        if (scope === 'role') {
+            memRoleItems = memRoleItems.filter(x => x.id !== id);
+            memRoleCount.textContent = memRoleItems.length;
+        } else {
+            memUserItems = memUserItems.filter(x => x.id !== id);
+            memUserCount.textContent = memUserItems.length;
+        }
+        if (card) card.remove(); else renderMemList();
+    } catch (e) {
+        alert('删除失败：' + e.message);
+        if (card) card.classList.remove('deleting');
+    }
+}
+
+async function refreshMemBadge() {
+    if (currentUser?.role !== 'admin') {
+        memBadge.style.display = 'none';
+        return;
+    }
+    try {
+        const s = await apiGet('/memory/stats');
+        if (s.user > 0) {
+            memBadge.style.display = '';
+            memBadge.textContent = s.user > 99 ? '99+' : s.user;
+        } else {
+            memBadge.style.display = 'none';
+        }
+    } catch {}
+}
+
+function formatTime(ts) {
+    if (!ts) return '';
+    const diff = Math.floor(Date.now() / 1000) - ts;
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+    if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前';
+    if (diff < 86400 * 7) return Math.floor(diff / 86400) + ' 天前';
+    const d = new Date(ts * 1000);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function escapeRx(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+// ════════════════════════════════════════════════════
+//   管理员控制台
+// ════════════════════════════════════════════════════
+const adminOverlay = document.getElementById('adminOverlay');
+const adminBody = document.getElementById('adminBody');
+
+function openAdmin() {
+    if (currentUser?.role !== 'admin') return;
+    adminOverlay.classList.add('show');
+    loadAdminUsers();
+}
+function closeAdmin() {
+    adminOverlay.classList.remove('show');
+}
+
+async function loadAdminUsers() {
+    adminBody.innerHTML = '<div class="admin-empty">加载中…</div>';
+    try {
+        const r = await apiGet('/admin/users');
+        renderAdminUsers(r.users || [], r.current_is_super);
+    } catch (e) {
+        adminBody.innerHTML = `<div class="admin-empty">⚠️ 加载失败：${escapeHtml(e.message)}</div>`;
+    }
+}
+
+function renderAdminUsers(users, currentIsSuper) {
+    if (!users.length) {
+        adminBody.innerHTML = '<div class="admin-empty">还没有任何账号</div>';
+        return;
+    }
+    adminBody.innerHTML = users.map(u => {
+        const isSelf = u.username === currentUser.username;
+        const isSuper = u.is_super_admin;
+        const isAdmin = u.role === 'admin';
+        const ts = u.created_at ? formatTime(u.created_at) : '';
+        const initial = (u.username || '?').slice(0, 1);
+
+        // 角色徽章
+        let roleTag = '';
+        if (isSuper) {
+            roleTag = '<span class="super-tag">超级管理员</span>';
+        } else if (isAdmin) {
+            roleTag = '<span class="admin-tag">管理员</span>';
+        }
+
+        // 授权/撤销按钮：仅超级管理员可见
+        let actions = '';
+        if (currentIsSuper && !isSelf) {
+            if (!isAdmin) {
+                actions = `<button class="admin-btn promote" onclick="adminPromote('${escapeHtml(u.username)}')">授予管理员</button>`;
+            } else if (!isSuper) {
+                actions = `<button class="admin-btn demote" onclick="adminDemote('${escapeHtml(u.username)}')">撤销管理员</button>`;
+            }
+        }
+        if (isSelf) {
+            actions = `<span style="font-size:11.5px;color:var(--txt-m);">（当前账号）</span>`;
+        }
+        if (!actions && !isSelf && !isSuper) {
+            actions = `<span style="font-size:11.5px;color:var(--txt-m);">（无权限操作）</span>`;
+        }
+
+        // 卡片样式
+        const cardCls = isSuper ? 'super' : (isAdmin ? 'admin' : '');
+        const selfCls = isSelf ? 'self' : '';
+        return `
+            <div class="admin-user-card ${cardCls} ${selfCls}">
+                <div class="admin-avatar">${escapeHtml(initial)}</div>
+                <div class="admin-user-info">
+                    <div class="admin-username">${escapeHtml(u.username)} ${roleTag}</div>
+                    <div class="admin-meta">
+                        <span class="meta-item">📝 ${u.memory_count || 0} 条记忆</span>
+                        <span class="meta-item">注册于 ${ts}</span>
+                    </div>
+                </div>
+                <div class="admin-actions">${actions}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function adminPromote(username) {
+    if (!confirm(`将「${username}」提升为管理员？`)) return;
+    try {
+        await apiPost('/admin/promote', { username });
+        await loadAdminUsers();
+    } catch (e) {
+        alert('操作失败：' + e.message);
+    }
+}
+async function adminDemote(username) {
+    if (!confirm(`撤销「${username}」的管理员权限？`)) return;
+    try {
+        await apiPost('/admin/demote', { username });
+        await loadAdminUsers();
+    } catch (e) {
+        alert('操作失败：' + e.message);
+    }
+}
+
+// ════════════════════════════════════════════════════
+//   启动
+// ════════════════════════════════════════════════════
+(async () => {
+    await tryAutoLogin();
+    pollStatus();
+})();
+
+// 键盘 Esc 关闭抽屉/控制台
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (adminOverlay.classList.contains('show')) closeAdmin();
+    else if (memOpen) closeMemDrawer();
+});
+</script>
+</body>
+</html>
